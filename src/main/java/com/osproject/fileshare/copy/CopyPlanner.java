@@ -67,7 +67,10 @@ public final class CopyPlanner {
             }
         });
         Path sourceKey = canonical(source);
-        Path targetKey = canonical(destinationRoot).resolve(source.getFileName().toString());
+        // If the target folder already exists (possibly as a junction), resolve it too.
+        Path targetKey = Files.exists(targetRoot)
+                ? canonical(targetRoot)
+                : canonical(destinationRoot).resolve(source.getFileName().toString());
         return new CopyPlan(source, targetRoot, directories, files, skipped[0], total[0], sourceKey, targetKey);
     }
 

@@ -65,11 +65,13 @@ public final class FolderPickerDialog {
         return t;
     });
     private final SearchController controller;
+    private final IndexChangeWatch indexChanges;
     private String resultText = "Type to search every file and folder on this PC.";
     private Path chosen;
 
     private FolderPickerDialog(Component parent, String title, SearchEngine engine, Supplier<String> indexStatus) {
         this.indexStatus = indexStatus;
+        this.indexChanges = new IndexChangeWatch(engine::currentIndex);
         this.controller = new SearchController(engine, searchThread,
                 result -> SwingUtilities.invokeLater(() -> show(result)));
         // getWindowAncestor starts at the parent's parent, so a JFrame parent must be used directly;
@@ -136,15 +138,10 @@ public final class FolderPickerDialog {
         foldersOnly.addActionListener(e -> debounce.restart());
 
         // The index may still be building: keep its status fresh while the dialog is open, and
-        // re-run the current query whenever the index changes, so results appear when it is ready.
-        String[] lastIndexStatus = {indexStatus.get()};
+        // re-run the current query once when the crawl swaps in a new index, so results appear.
         Timer statusRefresh = new Timer(1000, e -> {
-            String now = indexStatus.get();
-            if (!now.equals(lastIndexStatus[0])) {
-                lastIndexStatus[0] = now;
-                if (!searchField.getText().isBlank()) {
-                    controller.queryChanged(searchField.getText(), foldersOnly.isSelected());
-                }
+            if (indexChanges.changedSinceLastCheck() && !searchField.getText().isBlank()) {
+                controller.queryChanged(searchField.getText(), foldersOnly.isSelected());
             }
             updateStatus();
         });
@@ -197,8 +194,16 @@ public final class FolderPickerDialog {
     }
 
     private void show(SearchResult result) {
+        // Keep the user's selection if the same entry is still in the new results.
+        int selectedRow = table.getSelectedRow();
+        Path selected = selectedRow < 0 ? null : model.hit(table.convertRowIndexToModel(selectedRow)).path();
         model.setHits(result.hits());
-        selectButton.setEnabled(false);
+        int row = rowOf(result.hits(), selected);
+        if (row >= 0) {
+            int viewRow = table.convertRowIndexToView(row);
+            table.setRowSelectionInterval(viewRow, viewRow);
+        }
+        selectButton.setEnabled(selectedFolder() != null);
         if (searchField.getText().isBlank()) {
             resultText = "Type to search every file and folder on this PC.";
         } else {
@@ -224,6 +229,15 @@ public final class FolderPickerDialog {
         if (folder == null) return;
         chosen = folder;
         dialog.dispose();
+    }
+
+    /** Row of {@code path} in {@code hits}, or -1. */
+    static int rowOf(List<SearchHit> hits, Path path) {
+        if (path == null) return -1;
+        for (int i = 0; i < hits.size(); i++) {
+            if (hits.get(i).path().equals(path)) return i;
+        }
+        return -1;
     }
 
     /** Rows: Name | In folder | Type. */

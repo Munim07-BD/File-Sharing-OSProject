@@ -43,6 +43,11 @@ public final class SearchEngine {
         this.changes = changes;
     }
 
+    /** The index searches run against right now (replaced when a crawl finishes). */
+    public FileIndex currentIndex() {
+        return index.get();
+    }
+
     public SearchResult search(String query, boolean foldersOnly, int limit) {
         long start = System.nanoTime();
         String trimmed = query == null ? "" : query.trim();

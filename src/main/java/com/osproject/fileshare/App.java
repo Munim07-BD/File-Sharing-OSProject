@@ -72,8 +72,9 @@ public final class App {
             fresh = new FileIndexBuilder(drives, FileIndexBuilder.DEFAULT_EXCLUDED,
                     Runtime.getRuntime().availableProcessors())
                     .build(n -> status.set(String.format("Indexing… %,d items", n) + savedNote));
-        } catch (RuntimeException e) {
-            // Keep searching whatever index there is, and say why it is not fresh.
+        } catch (RuntimeException | Error e) {
+            // Keep searching whatever index there is, and say why it is not fresh
+            // (an OutOfMemoryError on a huge drive is the likeliest Error here).
             status.set((saved > 0 ? String.format("Index: %,d items (saved) · ", saved) : "")
                     + "indexing failed: " + e.getMessage());
             System.getLogger(App.class.getName()).log(System.Logger.Level.ERROR, "Indexing failed", e);

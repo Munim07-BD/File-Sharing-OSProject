@@ -92,6 +92,14 @@ class CopyPlannerTest {
         assertFalse(p.directories().contains(dst.resolve("src/loop")));
     }
 
+    @Test void targetKeyResolvesAnExistingJunctionAtTheTargetName() throws IOException {
+        // dst\src already exists as a junction to other\src: the copy really writes other\src.
+        Path otherSrc = Files.createDirectories(tmp.resolve("other/src"));
+        assumeTrue(TestLinks.createLinkOrJunction(dst.resolve("src"), otherSrc), "cannot create links here");
+        CopyPlan p = CopyPlanner.plan(src, dst, ConflictPolicy.SKIP);
+        assertEquals(otherSrc.toRealPath(), p.targetKey());
+    }
+
     @Test void keepBothWithoutExtension() throws IOException {
         Files.writeString(src.resolve("README"), "r");
         Files.createDirectories(dst.resolve("src"));
