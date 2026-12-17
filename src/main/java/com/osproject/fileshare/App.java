@@ -67,9 +67,18 @@ public final class App {
         long mark = changes.mark();
         long start = System.nanoTime();
         String savedNote = saved > 0 ? String.format(" (searching saved index of %,d)", saved) : "";
-        FileIndex fresh = new FileIndexBuilder(drives, FileIndexBuilder.DEFAULT_EXCLUDED,
-                Runtime.getRuntime().availableProcessors())
-                .build(n -> status.set(String.format("Indexing… %,d items", n) + savedNote));
+        FileIndex fresh;
+        try {
+            fresh = new FileIndexBuilder(drives, FileIndexBuilder.DEFAULT_EXCLUDED,
+                    Runtime.getRuntime().availableProcessors())
+                    .build(n -> status.set(String.format("Indexing… %,d items", n) + savedNote));
+        } catch (RuntimeException e) {
+            // Keep searching whatever index there is, and say why it is not fresh.
+            status.set((saved > 0 ? String.format("Index: %,d items (saved) · ", saved) : "")
+                    + "indexing failed: " + e.getMessage());
+            System.getLogger(App.class.getName()).log(System.Logger.Level.ERROR, "Indexing failed", e);
+            return;
+        }
         index.set(fresh);
         changes.clearBefore(mark);
         long seconds = (System.nanoTime() - start) / 1_000_000_000L;

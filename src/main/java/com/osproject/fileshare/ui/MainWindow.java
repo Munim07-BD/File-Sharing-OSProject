@@ -278,7 +278,7 @@ public final class MainWindow {
         chooser.setSelectedFile(new File("scheduling-metrics.csv"));
         if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
         try {
-            MetricsLog.writeCsv(chooser.getSelectedFile().toPath(), scheduler.policy(), scheduler.jobs(),
+            MetricsLog.writeCsv(chooser.getSelectedFile().toPath(), scheduler.jobs(),
                     scheduler.contextSwitches());
         } catch (IOException e) {
             JOptionPane.showMessageDialog(frame, "Could not write the file: " + e.getMessage(),

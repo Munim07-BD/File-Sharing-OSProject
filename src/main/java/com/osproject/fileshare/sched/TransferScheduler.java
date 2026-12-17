@@ -42,6 +42,7 @@ public final class TransferScheduler implements AutoCloseable {
         final CopyPlan plan;
         final long submitNanos;
         long firstRunNanos = -1;
+        SchedulingPolicy policy; // the policy in force when the job was first dispatched
         long finishNanos = -1;
         JobState state = JobState.QUEUED;
         boolean directoriesCreated;
@@ -115,8 +116,10 @@ public final class TransferScheduler implements AutoCloseable {
     }
 
     /**
-     * Why {@code plan} cannot be queued now, if it cannot: two active jobs writing into the
-     * same folder (or one inside the other) would overwrite each other's files.
+     * Why {@code plan} cannot be queued now, if it cannot. Refused: writing where an active job
+     * writes (the jobs would overwrite each other's files), writing where an active job reads
+     * (its copies would mix old and new content), and reading where an active job writes.
+     * Folders are compared by their canonical keys, so junction and short-name aliases count.
      */
     public Optional<String> conflictWith(CopyPlan plan) {
         lock.lock();
@@ -128,15 +131,27 @@ public final class TransferScheduler implements AutoCloseable {
     }
 
     private Optional<String> conflictLocked(CopyPlan plan) {
-        Path target = plan.targetRoot().toAbsolutePath().normalize();
         for (Job job : jobs) {
             if (job.state != JobState.QUEUED && job.state != JobState.RUNNING) continue;
-            Path other = job.plan.targetRoot().toAbsolutePath().normalize();
-            if (target.startsWith(other) || other.startsWith(target)) {
-                return Optional.of("Job " + job.id + " is already copying into " + other + ". Wait for it to finish.");
+            CopyPlan active = job.plan;
+            if (overlap(plan.targetKey(), active.targetKey())) {
+                return Optional.of("Job " + job.id + " is already copying into " + active.targetRoot()
+                        + ". Wait for it to finish.");
+            }
+            if (overlap(plan.targetKey(), active.sourceKey())) {
+                return Optional.of("Job " + job.id + " is reading from " + active.source()
+                        + ". Wait for it to finish before writing there.");
+            }
+            if (overlap(plan.sourceKey(), active.targetKey())) {
+                return Optional.of("Job " + job.id + " is still writing " + active.targetRoot()
+                        + ". Wait for it to finish before copying from there.");
             }
         }
         return Optional.empty();
+    }
+
+    private static boolean overlap(Path a, Path b) {
+        return a.startsWith(b) || b.startsWith(a);
     }
 
     /** Starts (or resumes) dispatching. The scheduler is created paused. */
@@ -313,7 +328,10 @@ public final class TransferScheduler implements AutoCloseable {
                     contextSwitches++;
                 }
                 dispatchLog.add(job.id);
-                if (job.firstRunNanos < 0) job.firstRunNanos = System.nanoTime();
+                if (job.firstRunNanos < 0) {
+                    job.firstRunNanos = System.nanoTime();
+                    job.policy = policy;
+                }
                 job.state = JobState.RUNNING;
                 executing = job;
                 work = new QuantumState(job); // restore the job's saved context
@@ -465,7 +483,7 @@ public final class TransferScheduler implements AutoCloseable {
         long waiting = (j.firstRunNanos >= 0 ? j.firstRunNanos : (j.finishNanos >= 0 ? j.finishNanos : now)) - j.submitNanos;
         long turnaround = (j.finishNanos >= 0 ? j.finishNanos : now) - j.submitNanos;
         return new JobSnapshot(j.id, j.plan.source(), j.plan.targetRoot(), j.plan.totalBytes(), j.copied,
-                j.state, j.failures, waiting / 1_000_000, turnaround / 1_000_000);
+                j.state, j.failures, waiting / 1_000_000, turnaround / 1_000_000, j.policy);
     }
 
     private void notifyListener(JobSnapshot snap) {

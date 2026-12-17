@@ -66,7 +66,18 @@ public final class CopyPlanner {
                 return FileVisitResult.CONTINUE; // unreadable entry: leave it out of the plan
             }
         });
-        return new CopyPlan(source, targetRoot, directories, files, skipped[0], total[0]);
+        Path sourceKey = canonical(source);
+        Path targetKey = canonical(destinationRoot).resolve(source.getFileName().toString());
+        return new CopyPlan(source, targetRoot, directories, files, skipped[0], total[0], sourceKey, targetKey);
+    }
+
+    /** The real path (junctions, 8.3 names and letter case resolved), or the normalised path if it cannot be read. */
+    static Path canonical(Path p) {
+        try {
+            return p.toRealPath();
+        } catch (IOException e) {
+            return p.toAbsolutePath().normalize();
+        }
     }
 
     /** "a.txt" becomes "a (1).txt", "a (2).txt", ... until a name is free on disk and in the plan. */

@@ -13,9 +13,9 @@ import java.util.Set;
  * Copies a file one byte range ("chunk") at a time, so the scheduler can switch to
  * another job between chunks.
  *
- * <p>Bytes move with {@link FileChannel#transferTo}, which lets the operating system copy
- * from one file to the other in the kernel, without passing the data through a buffer in
- * the Java heap. Data goes into {@code <target>.fileshare-part}, which is renamed to the
+ * <p>Bytes move with {@link FileChannel#transferTo}, which avoids copying the data through a
+ * buffer in the Java heap. (On Linux a file-to-file transfer can be done inside the kernel; on
+ * Windows the JDK uses a memory-mapped transfer instead.) Data goes into {@code <target>.fileshare-part}, which is renamed to the
  * real name only when the file is complete, so a cancelled or failed copy never leaves a
  * half-written file under the real name.
  */

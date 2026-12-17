@@ -30,6 +30,7 @@ import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Window;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -71,8 +72,10 @@ public final class FolderPickerDialog {
         this.indexStatus = indexStatus;
         this.controller = new SearchController(engine, searchThread,
                 result -> SwingUtilities.invokeLater(() -> show(result)));
-        dialog = new JDialog(parent == null ? null : SwingUtilities.getWindowAncestor(parent), title,
-                Dialog.ModalityType.APPLICATION_MODAL);
+        // getWindowAncestor starts at the parent's parent, so a JFrame parent must be used directly;
+        // otherwise the dialog has no owner and can drop behind the main window.
+        Window owner = parent instanceof Window w ? w : (parent == null ? null : SwingUtilities.getWindowAncestor(parent));
+        dialog = new JDialog(owner, title, Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.setContentPane(buildContent());
         dialog.setSize(new Dimension(900, 560));
@@ -132,8 +135,19 @@ public final class FolderPickerDialog {
         });
         foldersOnly.addActionListener(e -> debounce.restart());
 
-        // The index may still be building: keep its status fresh while the dialog is open.
-        Timer statusRefresh = new Timer(1000, e -> updateStatus());
+        // The index may still be building: keep its status fresh while the dialog is open, and
+        // re-run the current query whenever the index changes, so results appear when it is ready.
+        String[] lastIndexStatus = {indexStatus.get()};
+        Timer statusRefresh = new Timer(1000, e -> {
+            String now = indexStatus.get();
+            if (!now.equals(lastIndexStatus[0])) {
+                lastIndexStatus[0] = now;
+                if (!searchField.getText().isBlank()) {
+                    controller.queryChanged(searchField.getText(), foldersOnly.isSelected());
+                }
+            }
+            updateStatus();
+        });
         statusRefresh.start();
 
         table.getSelectionModel().addListSelectionListener(e -> selectButton.setEnabled(selectedFolder() != null));

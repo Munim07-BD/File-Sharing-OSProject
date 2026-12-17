@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class TransferSchedulerTest {
 
@@ -170,6 +171,56 @@ class TransferSchedulerTest {
         Files.writeString(other.resolve("f.txt"), "x");
         CopyPlan nested = CopyPlanner.plan(other, inner, ConflictPolicy.SKIP); // targets dst/a/x
         assertTrue(s.conflictWith(nested).isPresent());
+    }
+
+    @Test void junctionAliasOfActiveTargetIsRefused() throws Exception {
+        Path alias = tmp.resolve("dstLink");
+        assumeTrue(com.osproject.fileshare.TestLinks.createLinkOrJunction(alias, dst), "cannot create links here");
+        s = new TransferScheduler(SchedulingPolicy.ROUND_ROBIN, MIB, snap -> {});
+        s.submit(plan("a", 8 * MIB));
+        CopyPlan viaAlias = CopyPlanner.plan(tmp.resolve("a"), alias, ConflictPolicy.SKIP);
+        assertTrue(s.conflictWith(viaAlias).isPresent());
+    }
+
+    @Test void writingIntoAnActiveSourceIsRefused() throws Exception {
+        s = new TransferScheduler(SchedulingPolicy.FCFS, MIB, snap -> {});
+        s.submit(plan("a", 1000));                                  // reads tmp/a
+        Path other = Files.createDirectories(tmp.resolve("x"));
+        Files.writeString(other.resolve("f.txt"), "x");
+        CopyPlan intoSource = CopyPlanner.plan(other, tmp.resolve("a"), ConflictPolicy.OVERWRITE); // writes tmp/a/x
+        assertTrue(s.conflictWith(intoSource).isPresent());
+    }
+
+    @Test void readingFromAnActiveTargetIsRefused() throws Exception {
+        s = new TransferScheduler(SchedulingPolicy.FCFS, MIB, snap -> {});
+        s.submit(plan("a", 1000));                                  // writes dst/a
+        Path written = Files.createDirectories(dst.resolve("a"));
+        Path elsewhere = Files.createDirectories(tmp.resolve("elsewhere"));
+        CopyPlan fromTarget = CopyPlanner.plan(written, elsewhere, ConflictPolicy.SKIP);
+        assertTrue(s.conflictWith(fromTarget).isPresent());
+    }
+
+    @Test void sameSourceToTwoDestinationsIsAllowed() throws Exception {
+        s = new TransferScheduler(SchedulingPolicy.FCFS, MIB, snap -> {});
+        CopyPlan first = plan("a", 1000);
+        s.submit(first);
+        Path second = Files.createDirectories(tmp.resolve("dst2"));
+        assertTrue(s.conflictWith(CopyPlanner.plan(tmp.resolve("a"), second, ConflictPolicy.SKIP)).isEmpty());
+    }
+
+    @Test void jobRecordsThePolicyThatFirstDispatchedIt() throws Exception {
+        AtomicReference<TransferScheduler> ref = new AtomicReference<>();
+        s = new TransferScheduler(SchedulingPolicy.ROUND_ROBIN, MIB, snap -> {
+            if (snap.id() == 1 && snap.copiedBytes() == MIB) ref.get().setPolicy(SchedulingPolicy.FCFS);
+        });
+        ref.set(s);
+        s.submit(plan("a", 3 * MIB));
+        s.submit(plan("b", MIB));
+        assertNull(s.jobs().get(0).policy(), "not dispatched yet");
+        s.start();
+        assertTrue(s.awaitIdle(Duration.ofSeconds(10)));
+        assertEquals(SchedulingPolicy.ROUND_ROBIN, s.jobs().get(0).policy());
+        assertEquals(SchedulingPolicy.FCFS, s.jobs().get(1).policy());
     }
 
     @Test void sameTargetIsAllowedAfterFirstJobFinished() throws Exception {

@@ -1,7 +1,6 @@
 package com.osproject.fileshare.metrics;
 
 import com.osproject.fileshare.sched.JobSnapshot;
-import com.osproject.fileshare.sched.SchedulingPolicy;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,11 +18,12 @@ public final class MetricsLog {
 
     private MetricsLog() {}
 
-    public static void writeCsv(Path file, SchedulingPolicy policy, List<JobSnapshot> jobs, int contextSwitches)
-            throws IOException {
+    /** One row per job, labelled with the policy that dispatched that job ("-" if it never ran). */
+    public static void writeCsv(Path file, List<JobSnapshot> jobs, int contextSwitches) throws IOException {
         List<String> lines = new ArrayList<>();
         lines.add(HEADER);
         for (JobSnapshot j : jobs) {
+            String policy = j.policy() == null ? "-" : j.policy().name();
             lines.add(j.id() + "," + policy + "," + j.totalBytes() + "," + j.waitingMillis() + ","
                     + j.turnaroundMillis() + "," + throughput(j) + "," + j.failures().size() + "," + contextSwitches);
         }

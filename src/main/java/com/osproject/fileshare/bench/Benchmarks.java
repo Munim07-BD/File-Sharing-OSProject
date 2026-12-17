@@ -29,8 +29,8 @@ import java.util.stream.Stream;
  * Produces the data points for the report (CO1/CO2), as three CSV files in {@code bench-results/}:
  * <ul>
  *   <li>{@code bench-index.csv}: index build time against the number of crawler threads.</li>
- *   <li>{@code bench-copy.csv}: copy speed of kernel {@code transferTo} against user-space streams
- *       with different buffer sizes.</li>
+ *   <li>{@code bench-copy.csv}: copy speed of {@code FileChannel.transferTo} (no Java-heap buffer;
+ *       memory-mapped on Windows) against streams that copy through a heap buffer of different sizes.</li>
  *   <li>{@code bench-sched.csv}: waiting/turnaround time of the same five jobs under each policy.</li>
  * </ul>
  * Usage: {@code java -cp file-share-1.0.jar com.osproject.fileshare.bench.Benchmarks [folderToIndex] [copyMiB]}
@@ -103,7 +103,7 @@ public final class Benchmarks {
                 s.start();
                 if (!s.awaitIdle(Duration.ofMinutes(10))) throw new IllegalStateException("scheduler did not finish");
                 Path tmpCsv = round.resolve("metrics.csv");
-                MetricsLog.writeCsv(tmpCsv, policy, s.jobs(), s.contextSwitches());
+                MetricsLog.writeCsv(tmpCsv, s.jobs(), s.contextSwitches());
                 List<String> rows = Files.readAllLines(tmpCsv);
                 lines.addAll(rows.subList(1, rows.size()));
                 System.out.println("sched " + policy + " switches=" + s.contextSwitches());
