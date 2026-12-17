@@ -128,8 +128,10 @@ public final class FileIndexBuilder {
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                 String name = fileName(file);
                 if (excludedNames.contains(name)) return FileVisitResult.CONTINUE;
-                // walkFileTree reports a link to a directory here (it does not follow links).
-                chunk.add(name, stack.isEmpty() ? -1 : stack.peek(), attrs.isDirectory() || isLinkToDirectory(file));
+                // walkFileTree reports a link to a directory here (it does not follow links). The
+                // attributes come from the directory listing, so only a link costs an extra system call.
+                boolean dir = attrs.isDirectory() || (attrs.isSymbolicLink() && Files.isDirectory(file));
+                chunk.add(name, stack.isEmpty() ? -1 : stack.peek(), dir);
                 count(counted, lastReported, progress);
                 return FileVisitResult.CONTINUE;
             }
@@ -160,10 +162,6 @@ public final class FileIndexBuilder {
     /** Symbolic links and Windows junctions/reparse points: recorded, never descended into. */
     private static boolean isLink(BasicFileAttributes attrs) {
         return attrs.isSymbolicLink() || attrs.isOther();
-    }
-
-    private static boolean isLinkToDirectory(Path p) {
-        return Files.isSymbolicLink(p) && Files.isDirectory(p);
     }
 
     private static BasicFileAttributes readAttributes(Path p) {

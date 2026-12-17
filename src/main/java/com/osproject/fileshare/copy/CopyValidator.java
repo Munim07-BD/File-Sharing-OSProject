@@ -39,6 +39,13 @@ public final class CopyValidator {
                 errors.add("Source and destination are the same folder.");
             } else if (realDest.startsWith(realSource)) {
                 errors.add("Destination is inside the source folder.");
+            } else {
+                // The copy lands in <destination>\<source name>. If that folder is the source or
+                // one of its parents (e.g. destination = the source's parent), files would be
+                // written into the source itself.
+                Path target = realDest.resolve(source.getFileName().toString());
+                if (Files.exists(target)) target = target.toRealPath();
+                if (realSource.startsWith(target)) errors.add("Destination already contains the source folder.");
             }
         } catch (IOException e) {
             errors.add("Cannot read folder: " + e.getMessage());

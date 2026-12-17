@@ -35,6 +35,15 @@ public final class ShareService {
      *                    means it could not be read
      */
     public static Prepared prepare(Path source, Path destination, ConflictPolicy policy, ToLongFunction<Path> usableSpace) {
+        return prepare(source, destination, policy, usableSpace, 0);
+    }
+
+    /**
+     * Like {@link #prepare(Path, Path, ConflictPolicy, ToLongFunction)}, but {@code reservedBytes}
+     * on the destination drive are already promised to queued or running jobs and do not count as free.
+     */
+    public static Prepared prepare(Path source, Path destination, ConflictPolicy policy, ToLongFunction<Path> usableSpace,
+                                   long reservedBytes) {
         List<String> errors = CopyValidator.validate(source, destination);
         if (!errors.isEmpty()) return Prepared.refused(errors);
         CopyPlan plan;
@@ -45,10 +54,11 @@ public final class ShareService {
         }
         long free = usableSpace.applyAsLong(destination);
         if (free < 0) return Prepared.refused(List.of("Cannot read free space on the destination drive."));
-        Optional<String> space = CopyValidator.checkSpace(plan.totalBytes(), free);
+        Optional<String> space = CopyValidator.checkSpace(plan.totalBytes(), Math.max(0, free - reservedBytes));
         if (space.isPresent()) return Prepared.refused(List.of(space.get()));
         return new Prepared(plan, List.of());
     }
+
 
     /** Free bytes on the drive of {@code folder}, or -1 if the OS cannot tell. */
     public static long usableSpace(Path folder) {

@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
@@ -51,6 +52,12 @@ public final class SearchEngine {
         FileIndex idx = index.get();
         Set<Path> removed = changes.removedSnapshot();
         Map<Path, Boolean> added = changes.addedSnapshot();
+        // Rebuilding a full path is expensive, so it is done only for a match whose *name*
+        // equals the name of a removed path.
+        Set<String> removedNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (Path p : removed) {
+            if (p.getFileName() != null) removedNames.add(p.getFileName().toString());
+        }
 
         Top top = IntStream.range(0, idx.size()).parallel().collect(
                 () -> new Top(limit),
@@ -59,7 +66,7 @@ public final class SearchEngine {
                     String name = idx.name(id);
                     int rank = rank(name, terms);
                     if (rank < 0) return;
-                    if (!removed.isEmpty() && removed.contains(idx.pathOf(id))) return;
+                    if (removedNames.contains(name) && removed.contains(idx.pathOf(id))) return;
                     acc.offer(new Candidate(rank, name, id, null, idx.isDirectory(id)));
                 },
                 Top::merge);

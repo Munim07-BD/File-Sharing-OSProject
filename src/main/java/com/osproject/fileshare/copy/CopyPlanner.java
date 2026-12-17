@@ -30,6 +30,11 @@ public final class CopyPlanner {
         Files.walkFileTree(source, new SimpleFileVisitor<>() {
             @Override
             public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                // On Windows, walkFileTree descends into junctions even without FOLLOW_LINKS, and a
+                // junction pointing back up the tree would multiply the copy. Links are not copied.
+                if (!dir.equals(source) && (attrs.isSymbolicLink() || attrs.isOther())) {
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
                 directories.add(targetRoot.resolve(source.relativize(dir).toString()));
                 return FileVisitResult.CONTINUE;
             }

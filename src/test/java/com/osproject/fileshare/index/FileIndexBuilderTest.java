@@ -1,5 +1,6 @@
 package com.osproject.fileshare.index;
 
+import com.osproject.fileshare.TestLinks;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -74,32 +75,11 @@ class FileIndexBuilderTest {
 
     @Test void doesNotDescendIntoLinks() throws IOException {
         Path loop = root.resolve("loop");
-        assumeTrue(createLinkOrJunction(loop, root), "cannot create links or junctions here");
+        assumeTrue(TestLinks.createLinkOrJunction(loop, root), "cannot create links or junctions here");
         FileIndex idx = new FileIndexBuilder(List.of(root), Set.of(), 2).build(n -> {});
         Set<Path> paths = allPaths(idx);
         assertTrue(paths.contains(loop));
         assertTrue(paths.stream().noneMatch(p -> p.toString().contains("loop" + File.separator + "loop")));
-    }
-
-    /** Symbolic link if allowed; otherwise a Windows junction, which needs no special rights. */
-    static boolean createLinkOrJunction(Path link, Path target) {
-        try {
-            Files.createSymbolicLink(link, target);
-            return true;
-        } catch (IOException | UnsupportedOperationException e) {
-            if (!System.getProperty("os.name").toLowerCase().contains("win")) return false;
-        }
-        try {
-            Process p = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString())
-                    .redirectErrorStream(true).start();
-            p.getInputStream().readAllBytes();
-            return p.waitFor() == 0 && Files.exists(link);
-        } catch (IOException e) {
-            return false;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 
     @Test void reportsProgress() throws IOException {

@@ -53,6 +53,14 @@ class ShareServiceTest {
         assertEquals(dst, asked[0]);
     }
 
+    @Test void bytesReservedByQueuedJobsAreNotFree() {
+        // 10 MB free, but 8 MB are already promised to jobs in the queue: a 3 MB share does not fit.
+        ShareService.Prepared p = ShareService.prepare(src, dst, ConflictPolicy.SKIP, path -> 10 * 1_048_576L,
+                8 * 1_048_576L);
+        assertFalse(p.ok());
+        assertEquals(List.of("Not enough space: need 3 MB, 2 MB free."), p.errors());
+    }
+
     @Test void unreadableFreeSpaceIsReported() {
         ShareService.Prepared p = ShareService.prepare(src, dst, ConflictPolicy.SKIP, path -> -1);
         assertFalse(p.ok());

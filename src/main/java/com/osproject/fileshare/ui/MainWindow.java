@@ -46,6 +46,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -212,12 +213,13 @@ public final class MainWindow {
         Path src = source;
         Path dst = destination;
         ConflictPolicy conflict = ((ConflictChoice) conflictBox.getSelectedItem()).policy;
+        long reserved = reservedBytesOnDriveOf(dst);
         preparing = true;
         updateShareButton();
         new SwingWorker<ShareService.Prepared, Void>() {
             @Override
             protected ShareService.Prepared doInBackground() {
-                return ShareService.prepare(src, dst, conflict, ShareService::usableSpace);
+                return ShareService.prepare(src, dst, conflict, ShareService::usableSpace, reserved);
             }
 
             @Override
@@ -231,6 +233,11 @@ public final class MainWindow {
                                 "Cannot share", JOptionPane.ERROR_MESSAGE);
                         return;
                     }
+                    Optional<String> busy = scheduler.conflictWith(prepared.plan());
+                    if (busy.isPresent()) {
+                        JOptionPane.showMessageDialog(frame, busy.get(), "Cannot share", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
                     scheduler.submit(prepared.plan());
                     refresh();
                 } catch (Exception e) {
@@ -239,6 +246,16 @@ public final class MainWindow {
                 }
             }
         }.execute();
+    }
+
+    /** Bytes that queued or running jobs still have to write on the same drive as {@code folder}. */
+    private long reservedBytesOnDriveOf(Path folder) {
+        Path root = folder.getRoot();
+        return scheduler.jobs().stream()
+                .filter(j -> j.state() == JobState.QUEUED || j.state() == JobState.RUNNING)
+                .filter(j -> root != null && root.equals(j.targetRoot().getRoot()))
+                .mapToLong(j -> Math.max(0, j.totalBytes() - j.copiedBytes()))
+                .sum();
     }
 
     private void cancelSelected() {
@@ -384,7 +401,12 @@ public final class MainWindow {
                 case PROGRESS -> j.totalBytes() == 0
                         ? (j.state() == JobState.DONE ? 100 : 0)
                         : (int) Math.min(100, j.copiedBytes() * 100 / j.totalBytes());
-                case 5 -> j.state();
+                case 5 -> switch (j.state()) {
+                    case QUEUED -> "Ready";
+                    case RUNNING -> "Running";
+                    case DONE -> "Done";
+                    case CANCELLED -> "Cancelled";
+                };
                 case 6 -> j.waitingMillis();
                 case 7 -> j.state() == JobState.DONE || j.state() == JobState.CANCELLED ? j.turnaroundMillis() : "";
                 default -> j.failures().isEmpty() ? "" : j.failures().size() + " (double-click)";

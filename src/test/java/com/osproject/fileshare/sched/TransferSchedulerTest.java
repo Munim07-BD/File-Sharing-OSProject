@@ -153,6 +153,87 @@ class TransferSchedulerTest {
         }
     }
 
+    @Test void overlappingTargetIsRefusedWhileFirstJobIsActive() throws Exception {
+        s = new TransferScheduler(SchedulingPolicy.ROUND_ROBIN, MIB, snap -> {});
+        CopyPlan p = plan("a", 8 * MIB);
+        s.submit(p);
+        assertTrue(s.conflictWith(p).isPresent());
+        assertThrows(IllegalArgumentException.class, () -> s.submit(p));
+        assertEquals(1, s.jobs().size());
+    }
+
+    @Test void targetInsideAnActiveTargetIsRefused() throws Exception {
+        s = new TransferScheduler(SchedulingPolicy.FCFS, MIB, snap -> {});
+        s.submit(plan("a", 1000));
+        Path inner = Files.createDirectories(dst.resolve("a"));
+        Path other = Files.createDirectories(tmp.resolve("x"));
+        Files.writeString(other.resolve("f.txt"), "x");
+        CopyPlan nested = CopyPlanner.plan(other, inner, ConflictPolicy.SKIP); // targets dst/a/x
+        assertTrue(s.conflictWith(nested).isPresent());
+    }
+
+    @Test void sameTargetIsAllowedAfterFirstJobFinished() throws Exception {
+        s = new TransferScheduler(SchedulingPolicy.FCFS, MIB, snap -> {});
+        CopyPlan p = plan("a", 1000);
+        s.submit(p);
+        s.start();
+        assertTrue(s.awaitIdle(Duration.ofSeconds(10)));
+        assertTrue(s.conflictWith(p).isEmpty());
+        assertEquals(2, s.submit(p));
+    }
+
+    @Test void preemptedRoundRobinJobIsReadyNotRunning() throws Exception {
+        List<JobSnapshot> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+        s = new TransferScheduler(SchedulingPolicy.ROUND_ROBIN, MIB, seen::add);
+        s.submit(plan("a", 3 * MIB));
+        s.submit(plan("b", MIB));
+        s.start();
+        assertTrue(s.awaitIdle(Duration.ofSeconds(10)));
+        JobSnapshot afterFirstQuantum = seen.stream()
+                .filter(j -> j.id() == 1 && j.copiedBytes() == MIB).findFirst().orElseThrow();
+        assertEquals(JobState.QUEUED, afterFirstQuantum.state());
+    }
+
+    @Test void fcfsAfterRoundRobinRunsEarliestJobFirst() throws Exception {
+        AtomicReference<TransferScheduler> ref = new AtomicReference<>();
+        s = new TransferScheduler(SchedulingPolicy.ROUND_ROBIN, MIB, snap -> {
+            if (snap.id() == 1 && snap.copiedBytes() == MIB) ref.get().setPolicy(SchedulingPolicy.FCFS);
+        });
+        ref.set(s);
+        s.submit(plan("a", 3 * MIB));
+        s.submit(plan("b", MIB));
+        s.submit(plan("c", MIB));
+        s.start();
+        assertTrue(s.awaitIdle(Duration.ofSeconds(10)));
+        assertEquals(List.of(1, 2, 3), s.completionOrder());
+    }
+
+    @Test void sourceThatGrewAfterPlanningIsCopiedCompletely() throws Exception {
+        CopyPlan p = plan("g", 10);
+        byte[] grown = new byte[(int) (5 * MIB)];
+        new java.util.Random(7).nextBytes(grown);
+        Files.write(tmp.resolve("g/f0.bin"), grown);
+        s = new TransferScheduler(SchedulingPolicy.FCFS, 4 * MIB, snap -> {});
+        s.submit(p);
+        s.start();
+        assertTrue(s.awaitIdle(Duration.ofSeconds(10)));
+        assertEquals(-1, Files.mismatch(tmp.resolve("g/f0.bin"), dst.resolve("g/f0.bin")));
+    }
+
+    @Test void unexpectedErrorInOneFileDoesNotStopTheScheduler() throws Exception {
+        Path target = dst.resolve("bad");
+        CopyPlan broken = new CopyPlan(tmp.resolve("bad"), target, List.of(target),
+                List.of(new com.osproject.fileshare.copy.FileTask(null, target.resolve("x.bin"), 5)), 0, 5);
+        s = new TransferScheduler(SchedulingPolicy.FCFS, MIB, snap -> {});
+        s.submit(broken);
+        s.submit(plan("ok", 1000));
+        s.start();
+        assertTrue(s.awaitIdle(Duration.ofSeconds(10)));
+        assertEquals(1, s.jobs().get(0).failures().size());
+        assertEquals(JobState.DONE, s.jobs().get(1).state());
+        assertTrue(Files.exists(dst.resolve("ok/f0.bin")));
+    }
+
     private static void assertNoPartFiles(Path dir) throws IOException {
         if (!Files.exists(dir)) return;
         try (Stream<Path> files = Files.walk(dir)) {

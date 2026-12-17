@@ -1,5 +1,6 @@
 package com.osproject.fileshare.copy;
 
+import com.osproject.fileshare.TestLinks;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class CopyPlannerTest {
 
@@ -80,6 +82,14 @@ class CopyPlannerTest {
         List<Path> t = targets(p);
         assertEquals(t.size(), t.stream().distinct().count(), "duplicate targets: " + t);
         assertFalse(t.contains(dst.resolve("src/a.txt")));
+    }
+
+    @Test void linkInsideSourceIsNotFollowed() throws IOException {
+        Path loop = src.resolve("loop");
+        assumeTrue(TestLinks.createLinkOrJunction(loop, src), "cannot create links or junctions here");
+        CopyPlan p = CopyPlanner.plan(src, dst, ConflictPolicy.SKIP);
+        assertEquals(2, p.files().size(), "files: " + targets(p));
+        assertFalse(p.directories().contains(dst.resolve("src/loop")));
     }
 
     @Test void keepBothWithoutExtension() throws IOException {

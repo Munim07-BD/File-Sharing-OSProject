@@ -57,6 +57,20 @@ class CopyValidatorTest {
         assertEquals(List.of("Destination is inside the source folder."), CopyValidator.validate(src, inside));
     }
 
+    @Test void rejectsParentOfSourceAsDestination() throws IOException {
+        // Copying Photos\2020 into Photos would target Photos\2020: the source itself.
+        Path parent = dir("Photos");
+        Path src = dir("Photos/2020");
+        assertEquals(List.of("Destination already contains the source folder."), CopyValidator.validate(src, parent));
+    }
+
+    @Test void rejectsDestinationWhoseTargetContainsSource() throws IOException {
+        // Copying X\P\P into X targets X\P, which contains the source: files would land inside it.
+        Path x = dir("X");
+        Path src = dir("X/P/P");
+        assertEquals(List.of("Destination already contains the source folder."), CopyValidator.validate(src, x));
+    }
+
     @Test void siblingWithSharedPrefixIsNotInside() throws IOException {
         // "src2" starts with "src" as text but is not inside it.
         assertEquals(List.of(), CopyValidator.validate(dir("src"), dir("src2")));

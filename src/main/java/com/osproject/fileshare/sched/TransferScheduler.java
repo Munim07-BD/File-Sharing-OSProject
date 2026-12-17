@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -57,7 +58,7 @@ public final class TransferScheduler implements AutoCloseable {
         }
 
         long remaining() {
-            return plan.totalBytes() - copied;
+            return Math.max(0, plan.totalBytes() - copied);
         }
 
         boolean allFilesHandled() {
@@ -89,12 +90,18 @@ public final class TransferScheduler implements AutoCloseable {
         this.listener = listener;
     }
 
-    /** Adds a job to the ready queue and returns its id (1, 2, 3, ...). */
+    /**
+     * Adds a job to the ready queue and returns its id (1, 2, 3, ...).
+     *
+     * @throws IllegalArgumentException if the job would write where a queued or running job writes
+     */
     public int submit(CopyPlan plan) {
         JobSnapshot snap;
         lock.lock();
         try {
             if (closed) throw new IllegalStateException("scheduler is closed");
+            Optional<String> conflict = conflictLocked(plan);
+            if (conflict.isPresent()) throw new IllegalArgumentException(conflict.get());
             Job job = new Job(jobs.size() + 1, plan, System.nanoTime());
             jobs.add(job);
             ready.addLast(job);
@@ -105,6 +112,31 @@ public final class TransferScheduler implements AutoCloseable {
         }
         notifyListener(snap);
         return snap.id();
+    }
+
+    /**
+     * Why {@code plan} cannot be queued now, if it cannot: two active jobs writing into the
+     * same folder (or one inside the other) would overwrite each other's files.
+     */
+    public Optional<String> conflictWith(CopyPlan plan) {
+        lock.lock();
+        try {
+            return conflictLocked(plan);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Optional<String> conflictLocked(CopyPlan plan) {
+        Path target = plan.targetRoot().toAbsolutePath().normalize();
+        for (Job job : jobs) {
+            if (job.state != JobState.QUEUED && job.state != JobState.RUNNING) continue;
+            Path other = job.plan.targetRoot().toAbsolutePath().normalize();
+            if (target.startsWith(other) || other.startsWith(target)) {
+                return Optional.of("Job " + job.id + " is already copying into " + other + ". Wait for it to finish.");
+            }
+        }
+        return Optional.empty();
     }
 
     /** Starts (or resumes) dispatching. The scheduler is created paused. */
@@ -289,7 +321,13 @@ public final class TransferScheduler implements AutoCloseable {
                 lock.unlock();
             }
 
-            runQuantum(job.plan, work);
+            try {
+                runQuantum(job.plan, work);
+            } catch (RuntimeException e) {
+                // Never let one bad job kill the CPU thread: fail the rest of this job instead.
+                work.failures.add("Internal error: " + e);
+                work.fileIndex = job.plan.files().size();
+            }
 
             JobSnapshot snap;
             lock.lock();
@@ -305,6 +343,7 @@ public final class TransferScheduler implements AutoCloseable {
                     if (current == job) current = null;
                 } else if (policy == SchedulingPolicy.ROUND_ROBIN) {
                     current = null;
+                    job.state = JobState.QUEUED; // preempted: back to the ready queue
                     ready.addLast(job);
                 } else {
                     current = job;
@@ -329,6 +368,12 @@ public final class TransferScheduler implements AutoCloseable {
             ready.remove(shortest);
             return shortest;
         }
+        if (policy == SchedulingPolicy.FCFS) {
+            // Earliest arrival, even if Round Robin rotated the queue before the policy changed.
+            Job earliest = ready.stream().min(Comparator.comparingInt(j -> j.id)).orElseThrow();
+            ready.remove(earliest);
+            return earliest;
+        }
         return ready.pollFirst();
     }
 
@@ -338,7 +383,7 @@ public final class TransferScheduler implements AutoCloseable {
             for (Path dir : plan.directories()) {
                 try {
                     Files.createDirectories(dir);
-                } catch (IOException e) {
+                } catch (IOException | RuntimeException e) {
                     w.failures.add(dir + ": " + e);
                 }
             }
@@ -353,7 +398,11 @@ public final class TransferScheduler implements AutoCloseable {
                 w.fileOffset += n;
                 w.copied += n;
                 budget -= n;
-                if (n == 0 || w.fileOffset >= t.size()) {
+                // Done at end of file. Reaching the planned size is not enough: the file may
+                // have grown since planning, so check its current size before finishing.
+                boolean ended = n == 0
+                        || (w.fileOffset >= t.size() && Files.size(t.source()) <= w.fileOffset);
+                if (ended) {
                     if (w.fileOffset < t.size()) {
                         // The source ended early (it shrank or was truncated since planning).
                         w.copied += t.size() - w.fileOffset;
@@ -361,10 +410,10 @@ public final class TransferScheduler implements AutoCloseable {
                     ChunkCopier.finish(t);
                     w.nextFile();
                 }
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 ChunkCopier.abort(t);
                 w.failures.add(t.source() + ": " + e);
-                w.copied += t.size() - w.fileOffset; // count the file as handled for progress
+                w.copied += Math.max(0, t.size() - w.fileOffset); // count the file as handled for progress
                 w.nextFile();
             }
         }
