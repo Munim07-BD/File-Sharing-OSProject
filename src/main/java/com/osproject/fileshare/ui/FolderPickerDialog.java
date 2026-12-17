@@ -1,0 +1,260 @@
+package com.osproject.fileshare.ui;
+
+import com.osproject.fileshare.search.SearchEngine;
+import com.osproject.fileshare.search.SearchHit;
+import com.osproject.fileshare.search.SearchResult;
+
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.Icon;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.UIManager;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.table.AbstractTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Dialog;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
+
+/**
+ * Everything-style folder picker: every keystroke searches the whole PC, and the list
+ * narrows as you type ("s", then "sk", ...). Only a folder can be selected.
+ */
+public final class FolderPickerDialog {
+
+    private static final int DEBOUNCE_MS = 150;
+
+    private final JDialog dialog;
+    private final JTextField searchField = new JTextField();
+    private final JCheckBox foldersOnly = new JCheckBox("Folders only");
+    private final HitTableModel model = new HitTableModel();
+    private final JTable table = new JTable(model);
+    private final JLabel status = new JLabel(" ");
+    private final JButton selectButton = new JButton("Select");
+    private final Supplier<String> indexStatus;
+    private final ExecutorService searchThread = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "picker-search");
+        t.setDaemon(true);
+        return t;
+    });
+    private final SearchController controller;
+    private String resultText = "Type to search every file and folder on this PC.";
+    private Path chosen;
+
+    private FolderPickerDialog(Component parent, String title, SearchEngine engine, Supplier<String> indexStatus) {
+        this.indexStatus = indexStatus;
+        this.controller = new SearchController(engine, searchThread,
+                result -> SwingUtilities.invokeLater(() -> show(result)));
+        dialog = new JDialog(parent == null ? null : SwingUtilities.getWindowAncestor(parent), title,
+                Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setContentPane(buildContent());
+        dialog.setSize(new Dimension(900, 560));
+        dialog.setLocationRelativeTo(parent);
+        wireEvents();
+        updateStatus();
+    }
+
+    /** Shows the picker and returns the chosen folder, or empty if the user cancelled. */
+    public static Optional<Path> pick(Component parent, String title, SearchEngine engine, Supplier<String> indexStatus) {
+        FolderPickerDialog picker = new FolderPickerDialog(parent, title, engine, indexStatus);
+        picker.dialog.setVisible(true); // blocks until the dialog closes
+        return Optional.ofNullable(picker.chosen);
+    }
+
+    private JComponent buildContent() {
+        JPanel top = new JPanel(new BorderLayout(8, 0));
+        top.add(new JLabel("Search:"), BorderLayout.WEST);
+        top.add(searchField, BorderLayout.CENTER);
+        top.add(foldersOnly, BorderLayout.EAST);
+
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.setFillsViewportHeight(true);
+        table.setRowHeight(Math.max(table.getRowHeight(), 22));
+        table.getColumnModel().getColumn(0).setPreferredWidth(260);
+        table.getColumnModel().getColumn(1).setPreferredWidth(520);
+        table.getColumnModel().getColumn(2).setPreferredWidth(70);
+        table.getColumnModel().getColumn(0).setCellRenderer(new NameRenderer());
+
+        JButton cancel = new JButton("Cancel");
+        cancel.addActionListener(e -> dialog.dispose());
+        selectButton.setEnabled(false);
+        selectButton.addActionListener(e -> chooseSelected());
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.add(cancel);
+        buttons.add(selectButton);
+
+        JPanel bottom = new JPanel(new BorderLayout(8, 0));
+        bottom.add(status, BorderLayout.CENTER);
+        bottom.add(buttons, BorderLayout.EAST);
+
+        JPanel content = new JPanel(new BorderLayout(0, 8));
+        content.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        content.add(top, BorderLayout.NORTH);
+        content.add(new JScrollPane(table), BorderLayout.CENTER);
+        content.add(bottom, BorderLayout.SOUTH);
+        return content;
+    }
+
+    private void wireEvents() {
+        Timer debounce = new Timer(DEBOUNCE_MS, e -> controller.queryChanged(searchField.getText(), foldersOnly.isSelected()));
+        debounce.setRepeats(false);
+        searchField.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { debounce.restart(); }
+            @Override public void removeUpdate(DocumentEvent e) { debounce.restart(); }
+            @Override public void changedUpdate(DocumentEvent e) { debounce.restart(); }
+        });
+        foldersOnly.addActionListener(e -> debounce.restart());
+
+        // The index may still be building: keep its status fresh while the dialog is open.
+        Timer statusRefresh = new Timer(1000, e -> updateStatus());
+        statusRefresh.start();
+
+        table.getSelectionModel().addListSelectionListener(e -> selectButton.setEnabled(selectedFolder() != null));
+        table.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) chooseSelected();
+            }
+        });
+
+        bind(table, KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "choose", this::chooseSelected);
+        bind(searchField, KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "toTable", this::focusTable);
+        bind(searchField, KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "toTable", this::focusTable);
+        bind((JComponent) dialog.getContentPane(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "cancel", dialog::dispose);
+
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowOpened(WindowEvent e) {
+                searchField.requestFocusInWindow();
+            }
+
+            @Override
+            public void windowClosed(WindowEvent e) {
+                debounce.stop();
+                statusRefresh.stop();
+                searchThread.shutdownNow();
+            }
+        });
+    }
+
+    private static void bind(JComponent c, KeyStroke key, String name, Runnable action) {
+        int condition = c instanceof JTable || c instanceof JTextField
+                ? JComponent.WHEN_FOCUSED : JComponent.WHEN_IN_FOCUSED_WINDOW;
+        c.getInputMap(condition).put(key, name);
+        c.getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                action.run();
+            }
+        });
+    }
+
+    private void focusTable() {
+        if (model.getRowCount() == 0) return;
+        table.requestFocusInWindow();
+        if (table.getSelectedRow() < 0) table.setRowSelectionInterval(0, 0);
+    }
+
+    private void show(SearchResult result) {
+        model.setHits(result.hits());
+        selectButton.setEnabled(false);
+        if (searchField.getText().isBlank()) {
+            resultText = "Type to search every file and folder on this PC.";
+        } else {
+            resultText = String.format("Showing %,d of %,d matches · %d ms",
+                    result.hits().size(), result.totalMatches(), result.elapsedNanos() / 1_000_000);
+        }
+        updateStatus();
+    }
+
+    private void updateStatus() {
+        status.setText(resultText + "   |   " + indexStatus.get());
+    }
+
+    private Path selectedFolder() {
+        int row = table.getSelectedRow();
+        if (row < 0) return null;
+        SearchHit hit = model.hit(table.convertRowIndexToModel(row));
+        return hit.directory() ? hit.path() : null;
+    }
+
+    private void chooseSelected() {
+        Path folder = selectedFolder();
+        if (folder == null) return;
+        chosen = folder;
+        dialog.dispose();
+    }
+
+    /** Rows: Name | In folder | Type. */
+    private static final class HitTableModel extends AbstractTableModel {
+        private static final String[] COLUMNS = {"Name", "In folder", "Type"};
+        private List<SearchHit> hits = List.of();
+
+        void setHits(List<SearchHit> newHits) {
+            hits = newHits;
+            fireTableDataChanged();
+        }
+
+        SearchHit hit(int row) {
+            return hits.get(row);
+        }
+
+        @Override public int getRowCount() { return hits.size(); }
+        @Override public int getColumnCount() { return COLUMNS.length; }
+        @Override public String getColumnName(int column) { return COLUMNS[column]; }
+
+        @Override
+        public Object getValueAt(int row, int column) {
+            SearchHit h = hits.get(row);
+            return switch (column) {
+                case 0 -> h;
+                case 1 -> h.path().getParent() == null ? "" : h.path().getParent().toString();
+                default -> h.directory() ? "Folder" : "File";
+            };
+        }
+    }
+
+    /** Name with a folder or file icon; uses the look and feel's icons, so no disk access per row. */
+    private static final class NameRenderer extends DefaultTableCellRenderer {
+        private final Icon folderIcon = UIManager.getIcon("FileView.directoryIcon");
+        private final Icon fileIcon = UIManager.getIcon("FileView.fileIcon");
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                                                       boolean focused, int row, int column) {
+            SearchHit h = (SearchHit) value;
+            Path name = h.path().getFileName();
+            super.getTableCellRendererComponent(table, name == null ? h.path().toString() : name.toString(),
+                    selected, focused, row, column);
+            setIcon(h.directory() ? folderIcon : fileIcon);
+            return this;
+        }
+    }
+}
