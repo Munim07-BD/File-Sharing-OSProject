@@ -1,0 +1,40 @@
+package com.osproject.fileshare.metrics;
+
+import com.osproject.fileshare.sched.JobSnapshot;
+import com.osproject.fileshare.sched.JobState;
+import com.osproject.fileshare.sched.SchedulingPolicy;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MetricsLogTest {
+
+    @TempDir Path tmp;
+
+    private static JobSnapshot job(int id, long bytes, List<String> failures, long waiting, long turnaround) {
+        return new JobSnapshot(id, Path.of("C:\\src"), Path.of("D:\\dst\\src"), bytes, bytes,
+                JobState.DONE, failures, waiting, turnaround);
+    }
+
+    @Test void writesHeaderAndOneRowPerJob() throws IOException {
+        Path f = tmp.resolve("m.csv");
+        MetricsLog.writeCsv(f, SchedulingPolicy.ROUND_ROBIN,
+                List.of(job(1, 10_485_760, List.of(), 500, 2500), job(2, 1_048_576, List.of("x: gone"), 0, 1000)), 3);
+        assertEquals(List.of(
+                "job_id,policy,total_bytes,waiting_ms,turnaround_ms,throughput_mb_s,files_failed,context_switches",
+                "1,ROUND_ROBIN,10485760,500,2500,5.00,0,3",
+                "2,ROUND_ROBIN,1048576,0,1000,1.00,1,3"), Files.readAllLines(f));
+    }
+
+    @Test void zeroRunningTimeGivesZeroThroughput() throws IOException {
+        Path f = tmp.resolve("m.csv");
+        MetricsLog.writeCsv(f, SchedulingPolicy.FCFS, List.of(job(1, 100, List.of(), 40, 40)), 0);
+        assertEquals("1,FCFS,100,40,40,0.00,0,0", Files.readAllLines(f).get(1));
+    }
+}
