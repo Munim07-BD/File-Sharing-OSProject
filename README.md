@@ -1,5 +1,9 @@
 # File Share: an OS-Scheduled File Copy and Search App
 
+[![File Share demo video](https://img.youtube.com/vi/beBJKBiG8y0/maxresdefault.jpg)](https://www.youtube.com/watch?v=beBJKBiG8y0)
+
+▶ **[Watch the demo video on YouTube](https://www.youtube.com/watch?v=beBJKBiG8y0)**
+
 **Course:** CSE 323, Operating System Design (North South University)
 **Assessment:** Term Project and Presentation (20%), assessed by Demonstration and Report
 **Platform:** Windows 10/11, Java 21, Maven 3.9
