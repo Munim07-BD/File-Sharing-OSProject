@@ -1,0 +1,14 @@
+com\osproject\fileshare\sched\TransferSchedulerTest.class
+com\osproject\fileshare\metrics\MetricsLogTest.class
+com\osproject\fileshare\copy\ShareServiceTest.class
+com\osproject\fileshare\copy\CopyPlannerTest.class
+com\osproject\fileshare\copy\ChunkCopierTest.class
+com\osproject\fileshare\index\IndexStoreTest.class
+com\osproject\fileshare\ui\SearchControllerTest.class
+com\osproject\fileshare\index\FileIndexBuilderTest.class
+com\osproject\fileshare\TestLinks.class
+com\osproject\fileshare\index\IndexWatcherTest.class
+com\osproject\fileshare\index\LiveChangesTest.class
+com\osproject\fileshare\copy\CopyValidatorTest.class
+com\osproject\fileshare\search\SearchEngineTest.class
+com\osproject\fileshare\ui\IndexChangeWatchTest.class

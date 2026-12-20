@@ -21,7 +21,7 @@
 ## Global Constraints
 
 - Java 21 (`maven.compiler.release` = 21), Maven 3.9; dependencies limited to `com.formdev:flatlaf:3.5.4` and `org.junit.jupiter:junit-jupiter:5.11.4` (test scope).
-- Root package `com.osproject.fileshare`; the Maven project lives at the repo root `os_project/`.
+- Root package `com.osproject.fileshare`; the Maven project lives at the repository root.
 - Primary platform: Windows 11 (tests that need Windows-only behaviour use `Assumptions.assumeTrue(isWindows())`).
 - No file I/O or search work on the Swing Event Dispatch Thread. Background results are delivered with `SwingUtilities.invokeLater`.
 - **Share copies and never moves:** source files are never modified or deleted.
