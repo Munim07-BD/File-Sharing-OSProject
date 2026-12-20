@@ -47,6 +47,38 @@ class CopyPlannerTest {
         assertEquals(5, b.size());
     }
 
+    @Test void singleFilePlansOneTaskIntoDestination() throws IOException {
+        Path file = src.resolve("a.txt");
+        CopyPlan p = CopyPlanner.plan(file, dst, ConflictPolicy.SKIP);
+        assertEquals(file, p.source());
+        assertEquals(dst.resolve("a.txt"), p.targetRoot());
+        assertEquals(List.of(), p.directories());
+        assertEquals(List.of(new FileTask(file, dst.resolve("a.txt"), 3)), p.files());
+        assertEquals(3, p.totalBytes());
+        assertEquals(0, p.skipped());
+    }
+
+    @Test void singleFileSkipLeavesExistingFileAlone() throws IOException {
+        Files.writeString(dst.resolve("a.txt"), "old");
+        CopyPlan p = CopyPlanner.plan(src.resolve("a.txt"), dst, ConflictPolicy.SKIP);
+        assertEquals(List.of(), p.files());
+        assertEquals(1, p.skipped());
+        assertEquals(0, p.totalBytes());
+    }
+
+    @Test void singleFileKeepBothPicksFreeName() throws IOException {
+        Files.writeString(dst.resolve("a.txt"), "old");
+        CopyPlan p = CopyPlanner.plan(src.resolve("a.txt"), dst, ConflictPolicy.KEEP_BOTH);
+        assertEquals(List.of(dst.resolve("a (1).txt")), targets(p));
+        assertEquals(dst.resolve("a (1).txt"), p.targetRoot());
+    }
+
+    @Test void singleFileOverwriteKeepsName() throws IOException {
+        Files.writeString(dst.resolve("a.txt"), "old");
+        CopyPlan p = CopyPlanner.plan(src.resolve("a.txt"), dst, ConflictPolicy.OVERWRITE);
+        assertEquals(List.of(dst.resolve("a.txt")), targets(p));
+    }
+
     @Test void skipLeavesExistingFileOut() throws IOException {
         Files.createDirectories(dst.resolve("src"));
         Files.writeString(dst.resolve("src/a.txt"), "old");

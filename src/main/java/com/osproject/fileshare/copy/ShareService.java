@@ -50,7 +50,7 @@ public final class ShareService {
         try {
             plan = CopyPlanner.plan(source, destination, policy);
         } catch (IOException e) {
-            return Prepared.refused(List.of("Cannot read the source folder: " + e.getMessage()));
+            return Prepared.refused(List.of("Cannot read the source: " + e.getMessage()));
         }
         long free = usableSpace.applyAsLong(destination);
         if (free < 0) return Prepared.refused(List.of("Cannot read free space on the destination drive."));

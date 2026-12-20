@@ -54,6 +54,27 @@ class TransferSchedulerTest {
         assertTrue(s.awaitIdle(Duration.ofSeconds(10)));
     }
 
+    @Test void singleFileIsCopiedAcrossQuanta() throws Exception {
+        byte[] data = new byte[(int) (3 * MIB + 123)];
+        for (int i = 0; i < data.length; i++) data[i] = (byte) (i * 31);
+        Path file = Files.write(Files.createDirectories(tmp.resolve("in")).resolve("movie.bin"), data);
+        s = new TransferScheduler(SchedulingPolicy.ROUND_ROBIN, MIB, snap -> {});
+        s.submit(CopyPlanner.plan(file, dst, ConflictPolicy.SKIP));
+        s.start();
+        assertTrue(s.awaitIdle(Duration.ofSeconds(10)));
+        assertArrayEquals(data, Files.readAllBytes(dst.resolve("movie.bin")));
+        assertEquals(JobState.DONE, s.jobs().get(0).state());
+    }
+
+    @Test void fileInsideFolderStillBeingWrittenIsRefused() throws Exception {
+        s = new TransferScheduler(SchedulingPolicy.FCFS, MIB, snap -> {});
+        s.submit(plan("a", MIB)); // paused: job 1 will write dst\a
+        Files.createDirectories(dst.resolve("a"));
+        Path inside = Files.writeString(dst.resolve("a").resolve("f0.bin"), "partial");
+        Path other = Files.createDirectories(tmp.resolve("other"));
+        assertTrue(s.conflictWith(CopyPlanner.plan(inside, other, ConflictPolicy.SKIP)).isPresent());
+    }
+
     @Test void fcfsFinishesInArrivalOrder() throws Exception {
         runAB(SchedulingPolicy.FCFS);
         assertEquals(List.of(1, 2), s.completionOrder());

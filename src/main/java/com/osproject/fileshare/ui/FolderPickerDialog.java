@@ -44,8 +44,8 @@ import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 
 /**
- * Everything-style folder picker: every keystroke searches the whole PC, and the list
- * narrows as you type ("s", then "sk", ...). Only a folder can be selected.
+ * Everything-style picker: every keystroke searches the whole PC, and the list narrows as you
+ * type ("s", then "sk", ...). Depending on how it is opened, it selects a file or folder, or only a folder.
  */
 public final class FolderPickerDialog {
 
@@ -59,6 +59,7 @@ public final class FolderPickerDialog {
     private final JLabel status = new JLabel(" ");
     private final JButton selectButton = new JButton("Select");
     private final Supplier<String> indexStatus;
+    private final boolean allowFiles;
     private final ExecutorService searchThread = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "picker-search");
         t.setDaemon(true);
@@ -69,8 +70,11 @@ public final class FolderPickerDialog {
     private String resultText = "Type to search every file and folder on this PC.";
     private Path chosen;
 
-    private FolderPickerDialog(Component parent, String title, SearchEngine engine, Supplier<String> indexStatus) {
+    private FolderPickerDialog(Component parent, String title, SearchEngine engine, Supplier<String> indexStatus,
+                               boolean allowFiles) {
         this.indexStatus = indexStatus;
+        this.allowFiles = allowFiles;
+        foldersOnly.setSelected(!allowFiles); // a folder-only picker hides files from the start
         this.indexChanges = new IndexChangeWatch(engine::currentIndex);
         this.controller = new SearchController(engine, searchThread,
                 result -> SwingUtilities.invokeLater(() -> show(result)));
@@ -88,7 +92,16 @@ public final class FolderPickerDialog {
 
     /** Shows the picker and returns the chosen folder, or empty if the user cancelled. */
     public static Optional<Path> pick(Component parent, String title, SearchEngine engine, Supplier<String> indexStatus) {
-        FolderPickerDialog picker = new FolderPickerDialog(parent, title, engine, indexStatus);
+        return pick(parent, title, engine, indexStatus, false);
+    }
+
+    /**
+     * Shows the picker and returns the chosen entry, or empty if the user cancelled.
+     * With {@code allowFiles} a file or a folder can be chosen; otherwise only a folder.
+     */
+    public static Optional<Path> pick(Component parent, String title, SearchEngine engine, Supplier<String> indexStatus,
+                                      boolean allowFiles) {
+        FolderPickerDialog picker = new FolderPickerDialog(parent, title, engine, indexStatus, allowFiles);
         picker.dialog.setVisible(true); // blocks until the dialog closes
         return Optional.ofNullable(picker.chosen);
     }
@@ -147,7 +160,7 @@ public final class FolderPickerDialog {
         });
         statusRefresh.start();
 
-        table.getSelectionModel().addListSelectionListener(e -> selectButton.setEnabled(selectedFolder() != null));
+        table.getSelectionModel().addListSelectionListener(e -> selectButton.setEnabled(selectedEntry() != null));
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -203,7 +216,7 @@ public final class FolderPickerDialog {
             int viewRow = table.convertRowIndexToView(row);
             table.setRowSelectionInterval(viewRow, viewRow);
         }
-        selectButton.setEnabled(selectedFolder() != null);
+        selectButton.setEnabled(selectedEntry() != null);
         if (searchField.getText().isBlank()) {
             resultText = "Type to search every file and folder on this PC.";
         } else {
@@ -217,17 +230,18 @@ public final class FolderPickerDialog {
         status.setText(resultText + "   |   " + indexStatus.get());
     }
 
-    private Path selectedFolder() {
+    /** The selected entry if this picker may choose it (any entry, or only a folder), else null. */
+    private Path selectedEntry() {
         int row = table.getSelectedRow();
         if (row < 0) return null;
         SearchHit hit = model.hit(table.convertRowIndexToModel(row));
-        return hit.directory() ? hit.path() : null;
+        return allowFiles || hit.directory() ? hit.path() : null;
     }
 
     private void chooseSelected() {
-        Path folder = selectedFolder();
-        if (folder == null) return;
-        chosen = folder;
+        Path entry = selectedEntry();
+        if (entry == null) return;
+        chosen = entry;
         dialog.dispose();
     }
 

@@ -18,9 +18,9 @@ public final class CopyValidator {
     public static List<String> validate(Path source, Path destinationRoot) {
         List<String> errors = new ArrayList<>();
         if (!Files.exists(source)) {
-            errors.add("Source folder does not exist.");
-        } else if (!Files.isDirectory(source)) {
-            errors.add("Source must be a folder.");
+            errors.add("Source file or folder does not exist.");
+        } else if (!Files.isDirectory(source) && !Files.isRegularFile(source)) {
+            errors.add("Source must be a file or a folder.");
         } else if (source.getFileName() == null) {
             errors.add("Pick a folder, not a whole drive.");
         }
@@ -35,7 +35,12 @@ public final class CopyValidator {
         try {
             Path realSource = source.toRealPath();
             Path realDest = destinationRoot.toRealPath();
-            if (realSource.equals(realDest)) {
+            if (Files.isRegularFile(source)) {
+                // A file lands in <destination>\<file name>; in its own folder that is the file itself.
+                Path target = realDest.resolve(source.getFileName().toString());
+                if (Files.exists(target)) target = target.toRealPath();
+                if (target.equals(realSource)) errors.add("The file is already in the destination folder.");
+            } else if (realSource.equals(realDest)) {
                 errors.add("Source and destination are the same folder.");
             } else if (realDest.startsWith(realSource)) {
                 errors.add("Destination is inside the source folder.");

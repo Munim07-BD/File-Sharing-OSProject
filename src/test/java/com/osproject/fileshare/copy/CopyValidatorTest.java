@@ -25,12 +25,18 @@ class CopyValidatorTest {
     }
 
     @Test void rejectsMissingSource() throws IOException {
-        assertEquals(List.of("Source folder does not exist."), CopyValidator.validate(tmp.resolve("nope"), dir("dst")));
+        assertEquals(List.of("Source file or folder does not exist."), CopyValidator.validate(tmp.resolve("nope"), dir("dst")));
     }
 
-    @Test void rejectsFileAsSource() throws IOException {
+    @Test void acceptsFileAsSource() throws IOException {
         Path f = Files.writeString(tmp.resolve("f.txt"), "x");
-        assertEquals(List.of("Source must be a folder."), CopyValidator.validate(f, dir("dst")));
+        assertEquals(List.of(), CopyValidator.validate(f, dir("dst")));
+    }
+
+    @Test void rejectsFileIntoItsOwnFolder() throws IOException {
+        Path folder = dir("docs");
+        Path f = Files.writeString(folder.resolve("f.txt"), "x");
+        assertEquals(List.of("The file is already in the destination folder."), CopyValidator.validate(f, folder));
     }
 
     @Test void rejectsWholeDriveAsSource() throws IOException {

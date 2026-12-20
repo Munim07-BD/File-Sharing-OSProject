@@ -23,6 +23,8 @@ import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
@@ -61,8 +63,8 @@ public final class MainWindow {
     private final Runnable onExit;
     private final TransferScheduler scheduler;
 
-    private final JTextField sourceField = readOnlyField();
-    private final JTextField destField = readOnlyField();
+    private final JTextField sourceField = pathField("Type or paste the file or folder to share, or use Search…");
+    private final JTextField destField = pathField("Type or paste the folder to copy into, or use Search…");
     private final JComboBox<ConflictChoice> conflictBox = new JComboBox<>(ConflictChoice.values());
     private final JComboBox<PolicyChoice> policyBox = new JComboBox<>(PolicyChoice.values());
     private final JCheckBox pauseBox = new JCheckBox("Pause queue");
@@ -115,6 +117,7 @@ public final class MainWindow {
         pickDest.addActionListener(e -> pickDestination());
         addRow(form, c, 0, "Source:", sourceField, pickSource);
         addRow(form, c, 1, "Destination:", destField, pickDest);
+        watchPathFields();
 
         JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         options.add(new JLabel("If file exists:"));
@@ -184,28 +187,41 @@ public final class MainWindow {
         form.add(button, c);
     }
 
-    private static JTextField readOnlyField() {
+    private static JTextField pathField(String tip) {
         JTextField f = new JTextField();
-        f.setEditable(false);
+        f.setToolTipText(tip);
         return f;
+    }
+
+    /** Keeps source and destination in step with the fields, whether typed, pasted, erased or picked. */
+    private void watchPathFields() {
+        onEdit(sourceField, () -> source = TypedPath.parse(sourceField.getText()).orElse(null));
+        onEdit(destField, () -> destination = TypedPath.parse(destField.getText()).orElse(null));
+    }
+
+    private void onEdit(JTextField field, Runnable update) {
+        field.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { changed(); }
+            @Override public void removeUpdate(DocumentEvent e) { changed(); }
+            @Override public void changedUpdate(DocumentEvent e) { changed(); }
+
+            private void changed() {
+                update.run();
+                updateShareButton();
+            }
+        });
     }
 
     // ---------------------------------------------------------------- actions
 
     private void pickSource() {
-        FolderPickerDialog.pick(frame, "Choose the folder to share", engine, indexStatus).ifPresent(p -> {
-            source = p;
-            sourceField.setText(p.toString());
-            updateShareButton();
-        });
+        FolderPickerDialog.pick(frame, "Choose the file or folder to share", engine, indexStatus, true)
+                .ifPresent(p -> sourceField.setText(p.toString()));
     }
 
     private void pickDestination() {
-        FolderPickerDialog.pick(frame, "Choose where to copy it", engine, indexStatus).ifPresent(p -> {
-            destination = p;
-            destField.setText(p.toString());
-            updateShareButton();
-        });
+        FolderPickerDialog.pick(frame, "Choose where to copy it", engine, indexStatus)
+                .ifPresent(p -> destField.setText(p.toString()));
     }
 
     /** Checks and plans off the UI thread (a big folder takes a while to walk), then queues the job. */

@@ -70,26 +70,27 @@ The index is saved to `C:\Users\ashikul.islam\.fileshare\index.bin`, so the next
 
 ---
 
-## Step 5: Share (copy) a folder
+## Step 5: Share (copy) a file or folder
 
 1. Next to **Source**, click **Search…**.
 2. Type part of a name, for example `s`, then `sk`. The list narrows as you type, across the whole PC.
-3. Pick a **folder**: click it, then click **Select**, or double-click it, or press Enter.
-   - Only folders can be selected.
+3. Pick a **file or folder**: click it, then click **Select**, or double-click it, or press Enter.
    - Tick **Folders only** to hide files.
    - Keys: **↓** moves from the search box to the list, **Esc** cancels.
-4. Next to **Destination**, click **Search…** and pick the destination folder the same way.
+   - Or type or paste a full path straight into the **Source** box (quotes from Windows "Copy as path" are fine).
+4. Next to **Destination**, click **Search…** and pick the destination **folder** the same way, or type its path. Only folders can be a destination.
 5. Under **If file exists**, choose what happens when a file with the same name is already in the destination:
    - **Skip**: leave the existing file alone.
    - **Overwrite**: replace it.
    - **Keep both**: save the new copy as `name (1).ext`.
 6. Click **Share**.
 
-The source folder is copied into the destination, so `D:\Photos` shared to `E:\Backup` becomes `E:\Backup\Photos`. The job appears in the table with a progress bar.
+The source is copied into the destination, so `D:\Photos` shared to `E:\Backup` becomes `E:\Backup\Photos`, and `D:\notes.txt` becomes `E:\Backup\notes.txt`. The job appears in the table with a progress bar.
 
 **The app refuses a share, with a message, when:**
 - the destination is the source, or is inside the source
 - the destination already contains the source folder (for example, the source's own parent)
+- the source is a file and the destination is the folder it is already in
 - the destination drive doesn't have enough free space, counting space still needed by queued jobs
 - another queued or running job is already writing to or reading from the same folders
 
