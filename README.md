@@ -235,7 +235,7 @@ src/test/java/...     94 JUnit 5 tests, one test class per main class
 |---|---|
 | `target\file-share-1.0.jar` | The built app |
 | `%USERPROFILE%\.fileshare\index.bin` | The saved file index. Safe to delete; it is rebuilt on the next start. |
-| `bench-results\` | Benchmark CSV files |
+| `bench-results\` | Benchmark CSV files, and the charts in `charts\` (redraw them with `python tools/plot_benchmarks.py`) |
 | `*.fileshare-part` | A file still being copied. It is renamed when complete and deleted if the job is cancelled. |
 
 ---
@@ -246,7 +246,6 @@ src/test/java/...     94 JUnit 5 tests, one test class per main class
 - **Jobs are threads' work inside one Java process**, not separate OS processes. They communicate through shared memory, locks and condition variables, the same model as POSIX threads (`pthread_mutex`, `pthread_cond`).
 - **No deadlock avoidance algorithm** (such as Banker's), **no virtual memory simulation** and **no networking**.
 - **Security relies on Windows' own permissions** (NTFS access control). The app adds no user accounts or encryption.
-- **OneDrive placeholder folders** (for example a synced Desktop) may be skipped by the crawler.
 
 ---
 

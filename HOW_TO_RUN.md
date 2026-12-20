@@ -175,7 +175,7 @@ mvn -o test -Dtest=TransferSchedulerTest
 |---|---|
 | `target\file-share-1.0.jar` | The built app |
 | `C:\Users\ashikul.islam\.fileshare\index.bin` | Saved file index (safe to delete; it is rebuilt) |
-| `bench-results\` | Benchmark CSV files |
+| `bench-results\` | Benchmark CSV files, and the charts in `charts\` (redraw them with `python tools/plot_benchmarks.py`) |
 | `*.fileshare-part` | A file still being copied. It is renamed to its real name when complete, and deleted if the job is cancelled. |
 
 ---
@@ -189,4 +189,3 @@ mvn -o test -Dtest=TransferSchedulerTest
 | `java` / `mvn` is not recognized | Restart VS Code or the terminal. |
 | You want a completely fresh index | Close the app, delete `C:\Users\ashikul.islam\.fileshare\index.bin`, and start again. |
 | The window doesn't close straight away | Copies are still running. Answer **Yes** to cancel them and exit. |
-| A synced OneDrive Desktop or Documents is missing from search | Known limitation: OneDrive placeholder folders may be skipped by the scanner. |

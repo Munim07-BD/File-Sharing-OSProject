@@ -1,0 +1,5 @@
+method,buffer_bytes,millis,mb_s
+transferTo,0,494,1036.44
+stream,4096,2001,255.87
+stream,65536,525,975.24
+stream,1048576,404,1267.33
