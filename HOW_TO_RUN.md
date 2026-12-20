@@ -12,33 +12,36 @@ A step-by-step guide to building, starting and using the app on Windows.
 | Java (JDK) | 21 | `java -version` |
 | Maven | 3.9 | `mvn -version` |
 
-Both are already installed on this PC (Java 21.0.10, Maven 3.9.16). If either command is "not recognized", restart VS Code or the terminal so it picks up the PATH.
+`mvn -version` must report **Java version: 21**. If either command is "not recognized", restart VS Code or the terminal so it picks up the PATH.
 
 ---
 
-## Step 1: Open a terminal in the project folder
+## Step 1: Get the project and open a terminal in its folder
 
-In VS Code, press **Ctrl + `** to open the terminal, then run:
+Download the project with Git (or use **Code → Download ZIP** on GitHub and unzip it):
 
 ```powershell
-cd C:\Users\ashikul.islam\Desktop\os_project
+git clone https://github.com/Munim07-BD/File-Sharing-OSProject.git
+cd File-Sharing-OSProject
 ```
+
+If the project is already on your PC, open its folder in VS Code and press **Ctrl + `** to open a terminal there.
 
 ---
 
 ## Step 2: Build the app
 
 ```powershell
-mvn -o package
+mvn package
 ```
 
-- **Always use `-o` (offline).** This PC's Maven settings point at an office Nexus server that can't be reached from here. With `-o`, Maven uses the libraries already on this PC. Without it, the build fails with `Connect timed out`.
-- The build compiles the code, runs all **94 tests**, and creates `target\file-share-1.0.jar`.
+- The first build downloads Maven's build plugins and JUnit (for the tests), so it needs an internet connection. After that you can build offline with `mvn -o package`.
+- The build compiles the code, runs all **106 tests**, and creates `target\file-share-1.0.jar`.
 - When it finishes you should see **`BUILD SUCCESS`**.
 - To build faster without the tests:
 
   ```powershell
-  mvn -o package -DskipTests
+  mvn package -DskipTests
   ```
 
 ---
@@ -66,7 +69,7 @@ When the app starts, it scans every file and folder on your drives in the backgr
 | `Index: 1,234,567 items · built in 41 s` | Ready: search covers the whole PC |
 | `indexing failed: …` | The scan stopped; the saved index (if any) is still searchable |
 
-The index is saved to `C:\Users\ashikul.islam\.fileshare\index.bin`, so the next start shows results immediately while a fresh scan runs in the background.
+The index is saved to `%USERPROFILE%\.fileshare\index.bin`, so the next start shows results immediately while a fresh scan runs in the background.
 
 ---
 
@@ -148,7 +151,7 @@ This takes a few minutes. It writes three CSV files into the `bench-results\` fo
 **A quicker version** indexes only the Desktop and uses a 64 MB test file:
 
 ```powershell
-java -cp target\file-share-1.0.jar com.osproject.fileshare.bench.Benchmarks C:\Users\ashikul.islam\Desktop 64
+java -cp target\file-share-1.0.jar com.osproject.fileshare.bench.Benchmarks "$env:USERPROFILE\Desktop" 64
 ```
 
 ---
@@ -156,15 +159,15 @@ java -cp target\file-share-1.0.jar com.osproject.fileshare.bench.Benchmarks C:\U
 ## Step 9: Run the tests (proof that it works)
 
 ```powershell
-mvn -o test
+mvn test
 ```
 
-Expected: `Tests run: 94, Failures: 0, Errors: 0, Skipped: 0`.
+Expected: `Tests run: 106, Failures: 0, Errors: 0, Skipped: 0`.
 
 To run only one area, for example the scheduler:
 
 ```powershell
-mvn -o test -Dtest=TransferSchedulerTest
+mvn test -Dtest=TransferSchedulerTest
 ```
 
 ---
@@ -174,7 +177,7 @@ mvn -o test -Dtest=TransferSchedulerTest
 | Path | What it is |
 |---|---|
 | `target\file-share-1.0.jar` | The built app |
-| `C:\Users\ashikul.islam\.fileshare\index.bin` | Saved file index (safe to delete; it is rebuilt) |
+| `%USERPROFILE%\.fileshare\index.bin` | Saved file index (safe to delete; it is rebuilt) |
 | `bench-results\` | Benchmark CSV files, and the charts in `charts\` (redraw them with `python tools/plot_benchmarks.py`) |
 | `*.fileshare-part` | A file still being copied. It is renamed to its real name when complete, and deleted if the job is cancelled. |
 
@@ -184,8 +187,8 @@ mvn -o test -Dtest=TransferSchedulerTest
 
 | Problem | Fix |
 |---|---|
-| `Connect timed out` / `could not be resolved` | You forgot `-o`. Use `mvn -o package`. |
+| `Connect timed out` / `could not be resolved` | Maven cannot download the libraries. Check the internet connection; if they were downloaded before, build offline with `mvn -o package`. |
 | Search shows **0 matches** | The first scan is still running. Wait for `Index: N items` in the status bar. |
 | `java` / `mvn` is not recognized | Restart VS Code or the terminal. |
-| You want a completely fresh index | Close the app, delete `C:\Users\ashikul.islam\.fileshare\index.bin`, and start again. |
+| You want a completely fresh index | Close the app, delete `%USERPROFILE%\.fileshare\index.bin`, and start again. |
 | The window doesn't close straight away | Copies are still running. Answer **Yes** to cancel them and exit. |

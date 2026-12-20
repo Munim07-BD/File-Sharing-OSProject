@@ -106,7 +106,7 @@ $env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot"
 From the project folder:
 
 ```powershell
-mvn package                          # builds the app and runs all 94 tests
+mvn package                          # builds the app and runs all 106 tests
 java -jar target\file-share-1.0.jar  # starts the app
 ```
 
@@ -192,7 +192,7 @@ java -cp target\file-share-1.0.jar com.osproject.fileshare.bench.Benchmarks "$en
 mvn test
 ```
 
-Expected: `Tests run: 94, Failures: 0, Errors: 0, Skipped: 0`. To run one area only, for example the scheduler: `mvn test -Dtest=TransferSchedulerTest`.
+Expected: `Tests run: 106, Failures: 0, Errors: 0, Skipped: 0`. To run one area only, for example the scheduler: `mvn test -Dtest=TransferSchedulerTest`.
 
 | Test | What it proves |
 |---|---|
@@ -226,7 +226,7 @@ src/main/java/com/osproject/fileshare/
 ├── metrics/          MetricsLog (CSV export)
 ├── bench/            Benchmarks (report data)
 └── ui/               MainWindow, FolderPickerDialog, SearchController, IndexChangeWatch
-src/test/java/...     94 JUnit 5 tests, one test class per main class
+src/test/java/...     106 JUnit 5 tests, one test class per main class
 ```
 
 ### Where things are stored

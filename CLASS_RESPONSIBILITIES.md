@@ -89,7 +89,7 @@ This is the **main objective** of the project.
 4. Click **Export metrics…** and show the CSV.
 5. Try to share into a folder that a running job is writing to. The refusal message shows conflict resolution.
 
-**Tests that prove it** (`mvn -o test -Dtest=TransferSchedulerTest`):
+**Tests that prove it** (`mvn test -Dtest=TransferSchedulerTest`):
 
 | Test | What it proves |
 |---|---|
@@ -175,7 +175,7 @@ This is the **main objective** of the project.
 | **System folders excluded** | `FileIndexBuilder.DEFAULT_EXCLUDED` | `$Recycle.Bin`, `System Volume Information` and `$WinREAgent` are not indexed |
 | **Source is never modified** | `CopyValidator.validate()` | Refuses destinations inside the source or containing it, so a copy can never write into its own source |
 | **Integrity of copies** | `ChunkCopier` (`.fileshare-part` + atomic rename) | A real file name appears only when the copy is complete |
-| **Isolation between jobs** | `TransferScheduler.conflictWith()` | Compares canonical (`toRealPath`) paths, so junction or short-name (`ASHIKU~1`) tricks cannot make two jobs overwrite each other |
+| **Isolation between jobs** | `TransferScheduler.conflictWith()` | Compares canonical (`toRealPath`) paths, so junction or short-name (`PROGRA~1`) tricks cannot make two jobs overwrite each other |
 | **Local only** | whole app | Nothing is sent over the network; the index stays in the user's own profile folder |
 
 **Demo:** pick a folder as the source and its own subfolder (or parent) as the destination: the app shows a clear refusal message.
