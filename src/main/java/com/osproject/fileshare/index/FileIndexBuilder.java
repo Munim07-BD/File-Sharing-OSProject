@@ -80,7 +80,7 @@ public final class FileIndexBuilder {
                         if (excludedNames.contains(name)) continue;
                         BasicFileAttributes attrs = readAttributes(child);
                         boolean dir = attrs != null && attrs.isDirectory();
-                        if (dir && !isLink(attrs)) {
+                        if (dir && !isLink(child, attrs)) {
                             subtrees.add(pool.submit(() -> crawl(child, counted, lastReported, progress)));
                         } else {
                             all.add(name, rootId, dir);
@@ -119,7 +119,7 @@ public final class FileIndexBuilder {
                 int parent = stack.isEmpty() ? -1 : stack.peek();
                 int id = chunk.add(name, parent, true);
                 count(counted, lastReported, progress);
-                if (isLink(attrs)) return FileVisitResult.SKIP_SUBTREE;
+                if (isLink(dir, attrs)) return FileVisitResult.SKIP_SUBTREE;
                 stack.push(id);
                 return FileVisitResult.CONTINUE;
             }
@@ -159,9 +159,24 @@ public final class FileIndexBuilder {
         }
     }
 
-    /** Symbolic links and Windows junctions/reparse points: recorded, never descended into. */
-    private static boolean isLink(BasicFileAttributes attrs) {
-        return attrs.isSymbolicLink() || attrs.isOther();
+    /**
+     * Symbolic links and Windows junctions: recorded, never descended into.
+     *
+     * <p>Java reports every non-symlink reparse point as {@code isOther()}, and that includes
+     * OneDrive/cloud-synced folders (e.g. a OneDrive-backed Desktop), which are ordinary
+     * folders that must be crawled. A junction resolves to a different path, a cloud folder
+     * resolves to itself, so only the first is treated as a link. That costs one extra
+     * system call, and only for reparse-point folders.
+     */
+    private static boolean isLink(Path path, BasicFileAttributes attrs) {
+        if (attrs.isSymbolicLink()) return true;
+        if (!attrs.isOther()) return false;
+        if (!attrs.isDirectory()) return true;
+        try {
+            return !path.toRealPath().equals(path.toAbsolutePath());
+        } catch (IOException e) {
+            return true; // Cannot resolve it: do not risk following a loop.
+        }
     }
 
     private static BasicFileAttributes readAttributes(Path p) {
